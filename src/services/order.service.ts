@@ -9,6 +9,9 @@ export const getOrder = (id: string) => API_REQUEST<{ order: Order }>(`/admin/or
 export const updateOrderStatus = (id: string, data: { status: OrderStatus; note?: string }) =>
   API_REQUEST<{ order: Order }>(`/admin/orders/${id}/status`, "patch", data);
 
+export const refundOrder = (id: string, note?: string) =>
+  API_REQUEST<{ order: Order }>(`/admin/orders/${id}/refund`, "post", { note });
+
 export interface DashboardData {
   stats: {
     revenue: number;

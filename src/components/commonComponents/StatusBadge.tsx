@@ -16,6 +16,7 @@ const PAYMENT_COLORS: Record<PaymentStatus, string> = {
   paid: "bg-emerald-100 text-emerald-800",
   failed: "bg-red-100 text-red-800",
   refund_pending: "bg-orange-100 text-orange-800",
+  refunded: "bg-sky-100 text-sky-800",
 };
 
 const PRODUCT_COLORS: Record<ProductStatus, string> = {

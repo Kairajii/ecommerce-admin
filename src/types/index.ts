@@ -1,7 +1,7 @@
 export type ProductStatus = "draft" | "active" | "archived";
 
 export type OrderStatus = "awaiting_payment" | "confirmed" | "shipped" | "delivered" | "cancelled";
-export type PaymentStatus = "pending" | "paid" | "failed" | "refund_pending";
+export type PaymentStatus = "pending" | "paid" | "failed" | "refund_pending" | "refunded";
 
 export interface Category {
   _id: string;
@@ -59,6 +59,8 @@ export interface Order {
   paymentStatus: PaymentStatus;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
+  razorpayRefundId?: string;
+  refundedAt?: string;
   note?: string;
   statusHistory: { status: OrderStatus; at: string; note?: string }[];
   paidAt?: string;

@@ -13,6 +13,7 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   paid: "Paid",
   failed: "Failed",
   refund_pending: "Refund pending",
+  refunded: "Refunded",
 };
 
 // What an admin can move an order to next (mirrors the backend rules)

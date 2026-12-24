@@ -21,7 +21,7 @@ import { Loader } from "@/components/commonComponents/Loader";
 import { ErrorState } from "@/components/commonComponents/ErrorState";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/commonComponents/StatusBadge";
 import { useFetch } from "@/hooks/useFetch";
-import { getOrder, updateOrderStatus } from "@/services/order.service";
+import { getOrder, refundOrder, updateOrderStatus } from "@/services/order.service";
 import { NEXT_STATUSES, ORDER_STATUS_LABEL } from "@/constants/order";
 import { formatDate, formatPrice } from "@/lib/format";
 import type { OrderStatus } from "@/types";
@@ -38,6 +38,7 @@ const OrderDetail = () => {
   const [pendingStatus, setPendingStatus] = useState<OrderStatus | null>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
 
   if (loading && !data) return <Loader />;
   if (error || !data) return <ErrorState message={error ?? "Order not found"} onRetry={reload} />;
@@ -53,6 +54,20 @@ const OrderDetail = () => {
       toast.success(`Order marked as ${ORDER_STATUS_LABEL[pendingStatus].toLowerCase()}`);
       setPendingStatus(null);
       setNote("");
+      reload();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmRefund = async () => {
+    setSaving(true);
+    try {
+      await refundOrder(order._id);
+      toast.success("Refund issued through Razorpay");
+      setRefundOpen(false);
       reload();
     } catch (err) {
       toast.error((err as Error).message);
@@ -88,8 +103,15 @@ const OrderDetail = () => {
 
       {order.paymentStatus === "refund_pending" && (
         <div className="mb-6 rounded-lg border border-orange-300 bg-orange-50 p-4 text-sm text-orange-900">
-          This order was paid but can't be fulfilled. Refund the payment from the Razorpay dashboard
-          {order.razorpayPaymentId && <> (payment id: {order.razorpayPaymentId})</>}.
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p>
+              This order was paid but won&apos;t be fulfilled. Refund {formatPrice(order.total)} to the customer
+              {order.razorpayPaymentId && <> (payment id: {order.razorpayPaymentId})</>}.
+            </p>
+            <Button size="sm" onClick={() => setRefundOpen(true)}>
+              Refund {formatPrice(order.total)}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -176,6 +198,12 @@ const OrderDetail = () => {
                   <span className="break-all text-right">{order.razorpayPaymentId}</span>
                 </div>
               )}
+              {order.razorpayRefundId && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted-foreground">Refund id</span>
+                  <span className="break-all text-right">{order.razorpayRefundId}</span>
+                </div>
+              )}
               {order.paidAt && (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Paid on</span>
@@ -212,13 +240,31 @@ const OrderDetail = () => {
         </div>
       </div>
 
+      <AlertDialog open={refundOpen} onOpenChange={setRefundOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Refund {formatPrice(order.total)}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The full amount goes back to the customer&apos;s original payment method through Razorpay. This can&apos;t be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Back</AlertDialogCancel>
+            <AlertDialogAction disabled={saving} onClick={confirmRefund}>
+              {saving ? "Refunding..." : "Issue refund"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={!!pendingStatus} onOpenChange={(open) => !open && setPendingStatus(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{pendingStatus && ACTION_LABEL[pendingStatus]}?</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingStatus === "cancelled"
-                ? "The items go back into stock. If the customer already paid, you will need to refund them in Razorpay."
+                ? "The items go back into stock. If the customer already paid, the order will be marked refund pending and you can refund it from this page."
                 : "The order status will be updated."}
             </AlertDialogDescription>
           </AlertDialogHeader>

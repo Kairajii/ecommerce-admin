@@ -1,4 +1,5 @@
 import API_REQUEST from "./utils/axios.utils";
+import axiosInstance from "./utils/axiosInstance.utils";
 import type { Category, Pagination, Product, Variant } from "@/types";
 
 export interface ProductPayload {
@@ -39,3 +40,16 @@ export const getCategories = () => API_REQUEST<{ categories: Category[] }>("/cat
 export const createCategory = (data: { name: string }) => API_REQUEST("/admin/categories", "post", data);
 
 export const deleteCategory = (id: string) => API_REQUEST(`/admin/categories/${id}`, "delete");
+
+// Sends the picked file as the raw request body; the API answers with its public URL
+export const uploadImage = async (file: File): Promise<string> => {
+  try {
+    const response = await axiosInstance.post<{ url: string }>("/admin/uploads", file, {
+      headers: { "Content-Type": file.type },
+      timeout: 60_000,
+    });
+    return response.data.url;
+  } catch (error: any) {
+    throw new Error(error.response?.data?.message || "Upload failed. Is the server running?");
+  }
+};

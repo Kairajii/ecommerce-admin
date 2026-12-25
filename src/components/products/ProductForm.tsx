@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toPaise, toRupees } from "@/lib/format";
-import type { ProductPayload } from "@/services/product.service";
+import { uploadImage, type ProductPayload } from "@/services/product.service";
 import type { Category, Product, Variant } from "@/types";
 import { StockDialog } from "./StockDialog";
 
@@ -66,13 +66,17 @@ export const ProductForm = ({ product, categories, submitting, onSubmit, onStock
     register,
     control,
     handleSubmit,
+    getValues,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       name: product?.name ?? "",
       description: product?.description ?? "",
-      category: product ? (product.category as Category)._id : "",
+      // the detail endpoint sends the category as a bare id, the list endpoint as an object
+      category: product ? (typeof product.category === "string" ? product.category : (product.category as Category)._id) : "",
       status: product?.status ?? "draft",
       isFeatured: product?.isFeatured ?? false,
       tags: product?.tags.join(", ") ?? "",
@@ -94,6 +98,30 @@ export const ProductForm = ({ product, categories, submitting, onSubmit, onStock
   });
 
   const images = useFieldArray({ control, name: "images" });
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+
+  const handleFiles = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = ""; // lets the same file be picked again
+    if (!files.length) return;
+    setUploadError("");
+    setUploading(true);
+    try {
+      for (const file of files) {
+        if (file.size > 5 * 1024 * 1024) throw new Error(`${file.name} is larger than 5 MB`);
+        const url = await uploadImage(file);
+        // Fill the first empty row, otherwise add a new one
+        const emptyIndex = getValues("images").findIndex((img) => !img.url);
+        if (emptyIndex >= 0) setValue(`images.${emptyIndex}.url`, url, { shouldDirty: true });
+        else images.append({ url });
+      }
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
   const variants = useFieldArray({ control, name: "variants" });
 
   const submit = (values: FormValues) => {
@@ -208,17 +236,42 @@ export const ProductForm = ({ product, categories, submitting, onSubmit, onStock
         </CardHeader>
         <CardContent className="space-y-3">
           {images.fields.map((field, index) => (
-            <div key={field.id} className="flex gap-2">
+            <div key={field.id} className="flex items-center gap-2">
+              {watch(`images.${index}.url`) && (
+                <img
+                  src={watch(`images.${index}.url`)}
+                  alt=""
+                  className="h-10 w-10 shrink-0 rounded border object-cover"
+                />
+              )}
               <Input placeholder="https://..." {...register(`images.${index}.url`)} />
               <Button type="button" variant="ghost" size="icon" onClick={() => images.remove(index)}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>
           ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => images.append({ url: "" })}>
-            <Plus className="mr-1 h-4 w-4" /> Add image URL
-          </Button>
-          <p className="text-xs text-muted-foreground">The first image is the main photo.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={uploading} asChild>
+              <label className="cursor-pointer">
+                {uploading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />}
+                {uploading ? "Uploading..." : "Upload images"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  multiple
+                  className="sr-only"
+                  onChange={handleFiles}
+                />
+              </label>
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => images.append({ url: "" })}>
+              <Plus className="mr-1 h-4 w-4" /> Add image URL
+            </Button>
+          </div>
+          {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
+          <p className="text-xs text-muted-foreground">
+            The first image is the main photo. PNG, JPEG, WebP or GIF, up to 5 MB each.
+          </p>
         </CardContent>
       </Card>
 
